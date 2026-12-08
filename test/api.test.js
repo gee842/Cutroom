@@ -357,6 +357,9 @@ test('Codex handoff and wait carry the author and revision across sends', async 
   const start = (await call('GET', `${editor}/handoff?agent=codex`)).body.text;
   assert.match(start, /\$storyboard/);
   assert.match(start, /--as codex wait --since \d+ --timeout 30/);
+  assert.match(start, /Keep this Codex turn open/);
+  assert.match(start, /poll that same terminal/);
+  assert.match(start, /After a quiet timeout, wait again/);
   assert.match(start, new RegExp(`SB_PORT=${PORT}`));
   assert.equal((await call('GET', `${editor}/handoff?agent=unknown`)).status, 400);
 
@@ -365,6 +368,7 @@ test('Codex handoff and wait carry the author and revision across sends', async 
   assert.match(handoff, /\/wait\?since=\d+&timeout=1&as=codex/);
   const initial = await sb('wait', '--since', String(made.body.rev), '--timeout', '2');
   assert.match(initial, /First pass/);
+  assert.match(initial, /If the user asked you to keep listening, keep this turn open/);
   const since = /--as codex wait --since (\d+) --timeout 30/.exec(initial)?.[1];
   assert.ok(since, initial);
   const second = await sendNote('Sent during the first pass');
@@ -388,6 +392,17 @@ test('Codex handoff and wait carry the author and revision across sends', async 
   const reconnect = (await call('GET', `${editor}/handoff?agent=codex`)).body.text;
   assert.match(reconnect, /\/notes\?as=codex/);
   assert.match(reconnect, /last revision/);
+
+  // Deliver a new note after the command has registered its listener.
+  const online = sb('wait', '--since', String(board.rev), '--timeout', '5');
+  for (let i = 0; i < 40; i++) {
+    const presence = (await call('GET', `${api}/presence?format=json`)).body;
+    if (presence.agentsWaiting) break;
+    assert.ok(i < 39, 'the first wait must be listening before Send');
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  await sendNote('Delivered while the Codex turn was waiting');
+  assert.match(await online, /Delivered while the Codex turn was waiting/);
 });
 
 test('the cut: each scene from its own render, conformed to the film; or what is missing', async () => {

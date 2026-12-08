@@ -19,10 +19,12 @@ Claude Code use `claude`. Keep that identity consistent for note receipts, repli
 - **Follow its rules.** Above all:
   - Use one listener per board. Start from the revision in the handoff or initial board read.
     In Claude Code, run `sb -b <slug> wait --since <rev>` as a managed background task. In Codex,
-    run `sb --as codex -b <slug> wait --since <rev> --timeout 30` and collect the command's
-    output during the active turn. After handling a delivery, carry its revision into the next
-    wait. On a quiet timeout or disconnect, reuse the previous cursor. When the Codex turn ends,
-    keep the cursor in the chat so it can pick up queued notes on resumption.
+    run `sb --as codex -b <slug> wait --since <rev> --timeout 30`. If the shell returns a terminal
+    session ID, poll that terminal for the result before opening another wait. If the user asks
+    you to keep listening, keep the turn open. Report completed work in a progress update before
+    starting the next wait. A shell command can finish after a final reply, when the chat needs
+    another user turn to act on the result. After a delivery, carry its revision into the next
+    wait. On a quiet timeout or disconnect, reuse the previous cursor.
   - **Inspect the picture.** For a marked-up note, open the supplied local image path. For a
     board sheet, strip or frame, request `format=path` or use `sb sheet`, `sb strip` or `sb frame`.
     Use the session's local image viewer if available. If it cannot open the path, ask for the image

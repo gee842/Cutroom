@@ -143,8 +143,9 @@ sessions run in their own environment, where `127.0.0.1` points to that environm
 
 In an active Codex turn, use `sb --as codex -b <slug> wait --since <rev> --timeout 30`, with the
 revision from the initial board read or the last delivered send. Keep the same cursor after a quiet
-timeout. Codex can collect the output from a managed terminal or poll in bounded commands. After the
-turn ends, resume the same chat to pick up anything sent while it was idle.
+timeout. To handle continuing notes, keep the turn open and collect each wait result. If the shell
+returns a terminal session ID, poll it for the result. After the turn ends, resume the same chat to
+pick up anything received while it was idle.
 
 See the [Claude Code and Codex compatibility audit](docs/agent-compatibility.md) for delivery behavior and open gaps.
 

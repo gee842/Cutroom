@@ -37,6 +37,7 @@ export function handOff({ sent = null } = {}) {
     } }, label),
   ]);
   const status = h('div.handoff-status', { role: 'status' });
+  const codexHint = h('p', 'Keep the Codex turn open for incoming notes. An idle chat picks up notes when you resume it.');
   const titleText = sent ? 'Sent while no agent was listening' : owner ? `Resume “${title}” with an agent` : `Hand “${title}” to an agent`;
   const el = h('div.handoff', { role: 'dialog', 'aria-labelledby': 'handoffTitle' },
     h('h2#handoffTitle', titleText),
@@ -44,7 +45,7 @@ export function handOff({ sent = null } = {}) {
     h('p', sent
       ? 'Paste this into a session in the selected app to pick up what you sent and listen for your next notes.'
       : 'Paste this into a session in the selected app. You can use an open session or start a new one.'),
-    message,
+    codexHint, message,
     status,
     h('div.row', h('button.text-btn', { onclick: () => close() }, 'Close'), copy));
   const closeModal = modal([el]);
@@ -70,6 +71,7 @@ export function handOff({ sent = null } = {}) {
       button.classList.toggle('on', value === agent);
       button.setAttribute('aria-pressed', String(value === agent));
     }
+    codexHint.hidden = agent !== 'codex';
     message.value = '';
     message.style.height = '';
     copy.disabled = true;
