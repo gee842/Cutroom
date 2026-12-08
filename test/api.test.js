@@ -462,6 +462,84 @@ test('a bound board wakes its Codex chat on Send with exactly the queued revisio
   assert.equal(readQueue().length, 4);
 });
 
+test('whole-film directions stage isolated clips on the listener model and only the parent publishes', async () => {
+  const scratch = fs.mkdtempSync(path.join(HOME, 'clip-fixture-'));
+  const film = path.join(scratch, 'film');
+  fs.mkdirSync(film);
+  fs.writeFileSync(path.join(film, 'shared.txt'), 'original');
+  const preview = path.join(scratch, 'preview.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=1280x720:r=30:d=1', '-c:v', 'libx264', preview]);
+  const worker = path.join(scratch, 'worker');
+  fs.writeFileSync(worker, `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const opts = key => args[args.indexOf(key) + 1];
+if (opts('-m') !== 'fixture-listener-model' || !args.includes('default_permissions="cutroom-clip"') ||
+    !args.includes('permissions.cutroom-clip.network.enabled=false') || process.env.CODEX_THREAD_ID ||
+    process.env.CODEX_PERMISSION_PROFILE || process.env.CODEX_APP_TOOLS_PIPE_PATH) process.exit(1);
+const direction = fs.readFileSync(0, 'utf8').split('The parent assigned this direction: ').at(-1);
+fs.writeFileSync('shared.txt', direction);
+fs.copyFileSync(${JSON.stringify(preview)}, '.cutroom-preview.mp4');
+fs.writeFileSync(opts('--output-last-message'), JSON.stringify({summary: direction, command: 'fixture render'}));
+`, { mode: 0o700 });
+  const thread = '91e7b6e2-66d9-4b38-a882-69f148a17fa9';
+  const sessions = path.join(scratch, 'codex', 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(path.join(sessions, 'fixture-' + thread + '.jsonl'), JSON.stringify({
+    type: 'turn_context', payload: { model: 'fixture-listener-model', effort: 'high' },
+  }) + '\n');
+  const created = await call('POST', '/agent/boards', { title: 'Assignment fixture', project: film });
+  assert.equal(created.status, 200);
+  const slug = created.body.board;
+  const editor = '/api/boards/' + slug;
+  const agent = '/agent/boards/' + slug;
+  await call('POST', agent + '/ops', { ops: ['Opening', 'Close-up'].map(title => ({ op: 'scene.add', scene: { title, duration: 1 } })) });
+  const added = await call('POST', editor + '/ops', { ops: [{ op: 'note.add', note: { text: 'Opening: brighten. Close-up: hold.' } }] });
+  const note = added.body.ops[0].note.id;
+  await call('POST', editor + '/ops', { ops: [{ op: 'notes.send', ids: [note] }] });
+  const received = await call('GET', agent + '/wait?since=0&as=codex&timeout=1');
+  assert.match(received.body, /help\/clips/);
+  assert.match((await call('GET', '/agent/help/clips')).body, /one entry per scene/i);
+  const cli = (args, input) => new Promise((resolve, reject) => {
+    const env = { ...process.env, SB_HOME: HOME, SB_PORT: String(PORT), SB_CLIP_HOME: path.join(scratch, 'work'),
+      SB_CODEX_BIN: worker, CODEX_HOME: path.join(scratch, 'codex'), CODEX_THREAD_ID: thread,
+      CODEX_PERMISSION_PROFILE: ':danger-full-access', CODEX_APP_TOOLS_PIPE_PATH: '/unused-parent-transport' };
+    const child = execFile(process.execPath, [path.join(ROOT, 'sb'), '-b', slug, '--as', 'codex', 'clips', ...args],
+      { env, timeout: 8000 }, (error, stdout) => error ? reject(error) : resolve(JSON.parse(stdout.slice(stdout.indexOf('{')))));
+    child.stdin.end(input ? JSON.stringify(input) : '');
+  });
+  const plan = [{ scene: 's1', notes: [note], direction: 'Brighten opening' }, { scene: 's2', notes: [note], direction: 'Hold close-up' }];
+  await assert.rejects(cli(['run', '-', '--model', 'other-model'], plan), /differs from the listener chat model/);
+  const batch = await cli(['run', '-'], plan);
+  assert.equal(batch.model, 'fixture-listener-model');
+  assert.deepEqual(batch.tasks.map(task => task.status), ['ready', 'ready']);
+  assert.equal(fs.readFileSync(path.join(film, 'shared.txt'), 'utf8'), 'original');
+  for (const [i, task] of batch.tasks.entries()) {
+    assert.equal(fs.readFileSync(path.join(path.dirname(task.preview), 'shared.txt'), 'utf8'), plan[i].direction);
+  }
+  assert.deepEqual((await call('GET', editor)).body.board.scenes.map(scene => scene.renders.length), [0, 0]);
+  await assert.rejects(cli(['run', '-'], [plan[0]]), /already has an assignment/);
+  await Promise.all([cli(['publish', batch.id, 's1']), cli(['publish', batch.id, 's2'])]);
+  assert.deepEqual((await cli(['status', batch.id])).tasks.map(task => task.status), ['published', 'published']);
+  await cli(['publish', batch.id, 's1']);
+  let board = (await call('GET', editor)).body.board;
+  assert.deepEqual(board.scenes.map(scene => scene.renders.length), [1, 1]);
+  for (const scene of board.scenes) {
+    assert.equal(scene.renders[0].meta.clipWorkerModel, 'fixture-listener-model');
+    assert.equal(scene.renders[0].meta.quality, 'draft');
+    assert.equal(scene.activeRender, scene.renders[0].id);
+  }
+  assert.equal(board.notes.find(n => n.id === note).resolved, false, 'only the parent resolves the whole-film note');
+  const stale = await cli(['run', '-'], [plan[0]]);
+  await call('POST', agent + '/ops', { ops: [{ op: 'scene.set', id: 's1', fields: { title: 'Changed in review' } }] });
+  await assert.rejects(cli(['publish', stale.id, 's1']), /changed/);
+  const staleAPI = await call('POST', agent + '/renders', { scene: 's1', path: preview, expectScene: stale.tasks[0].fingerprint });
+  assert.equal(staleAPI.status, 409);
+  await cli(['discard', stale.id, 's1']);
+  board = (await call('GET', editor)).body.board;
+  assert.deepEqual(board.scenes.map(scene => scene.renders.length), [1, 1]);
+});
+
 test('the cut: each scene from its own render, conformed to the film; or what is missing', async () => {
   assert.equal((await call('POST', '/agent/boards', { title: 'Cut test', fps: 30 })).status, 200);
   await call('POST', '/agent/boards/cut-test/ops', { ops: [

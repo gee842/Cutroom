@@ -17,6 +17,12 @@ Pass the board slug explicitly with `-b <slug>` on board commands. In Codex use 
 Claude Code use `claude`. Keep that identity consistent for note receipts, replies and versions.
 
 - **Follow its rules.** Above all:
+  - **Delegate per clip.** If a whole-film note gives different directions for multiple existing
+    clips, match each direction to its scene ID and use `sb manual clips`. Launch one isolated
+    worker per named clip with `sb -b <slug> --as codex clips run <plan.json>`. The workers use
+    the listener's model. Mark the note working and use the board status line to report progress.
+    Review the staged previews and compare each source change with the baseline. Integrate shared
+    file changes once, then publish each approved clip yourself. Handle final exports in the parent.
   - Use one listener per board. Start from the revision in the handoff or initial board read.
     In Claude Code, run `sb -b <slug> wait --since <rev>` as a managed background task. In Codex,
     run `sb --as codex -b <slug> wait --since <rev> --timeout 30`. If the shell returns a terminal

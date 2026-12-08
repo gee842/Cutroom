@@ -169,6 +169,18 @@ future submissions. If a submission fails, check the destination chat before run
 For a custom Codex executable, set `SB_CODEX_BIN` to its absolute path when starting Cutroom.
 [Codex CLI queue](https://learn.chatgpt.com/docs/cli/reference#codex-queue)
 
+### Review clips in parallel
+
+On a board with multiple scenes, send a whole-film note with the direction for each clip you
+want changed. Identify clips by name, order or time. The Codex listener maps those directions to
+scene IDs and uses `sb clips run` to launch a worker for each named clip on the listener's model.
+Workers use separate copies of the film project and stage their 720p previews. The parent keeps
+shared edits, reviews the staged work and publishes each approved preview on its assigned scene.
+A scene stays assigned while its preview awaits review. Cutroom checks that the scene and shared
+render settings still match the assignment before activating the preview.
+
+Run `sb manual clips` for the plan format and the review, publish and discard commands.
+
 ## A tour of the editor
 
 Two views, each with its own side pane: **Edit** (one scene at a time, with the picture and the timeline)
