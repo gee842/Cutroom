@@ -272,7 +272,7 @@ const asNoteSound = ({ id, layer, t, dur, note, label }) => ({ id, layer, t, dur
 export const pickedForNote = () => (soundsLoaded() ? S.soundSel.map(asNoteSound) : []);
 
 // ---------------------------------------------------------------- right-click a sound: hear it, a note, removal
-// "Mark for removal" writes the note for you ("Remove this sound."): it goes to Claude with your other notes when
+// "Mark for removal" writes the note for you ("Remove this sound."): it goes to the agent with your other notes when
 // you send them, and the sounds it names are struck through in red until it's done.
 const REMOVE = ['Remove this sound.', 'Remove these sounds.'];
 const removalNotes = () => (S.board?.notes || []).filter(n => !n.resolved && n.sounds?.length && REMOVE.includes(n.text));
@@ -298,7 +298,7 @@ async function markRemoval(group) {
   const sounds = group.map(asNoteSound);
   const j = await commit([{ op: 'note.add', note: { soundtrack: true, sounds, text: REMOVE[sounds.length > 1 ? 1 : 0] } }]);
   if (!j) return;
-  toast(`Marked for removal: Claude gets it with your other notes when you send them`);
+  toast(`Marked for removal. Send it with your other notes.`);
   emit('sound-paint');
 }
 

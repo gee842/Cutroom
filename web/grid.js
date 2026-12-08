@@ -36,7 +36,7 @@ function render() {
       h('div.gfacts',
         h('span.gst', { style: { '--sc': STATUS_COLOR[s.status] } }, h('i'), s.status[0].toUpperCase() + s.status.slice(1)),
         r && versionKind(r) && h('span', versionKind(r)),
-        notes.length > 0 && h('span', { class: waiting ? 'wait' : '', 'data-tip': waiting ? 'Claude answered: it’s waiting for you' : '' }, plural(notes.length, 'note')),
+        notes.length > 0 && h('span', { class: waiting ? 'wait' : '', 'data-tip': waiting ? 'A note is waiting for you' : '' }, plural(notes.length, 'note')),
       ),
       s.picture && h('div.gtext', s.picture),
       s.sound && h('div.gsound', { html: icons.sound }, h('span', s.sound)),

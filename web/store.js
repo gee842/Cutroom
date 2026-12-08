@@ -85,6 +85,8 @@ export async function openBoard(slug) {
   es?.close();
   pending.clear();
   S.slug = slug;
+  S.presence = { watching: 0, say: null, lastAgentAt: 0 };
+  emit('board-opening');
   S.undo = [];
   S.redo = [];
   S.sel = { scene: null, note: null };

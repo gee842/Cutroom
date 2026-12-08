@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cutroom: a storyboard you and Claude edit together, laid out like a video editor",
+  "description": "Cutroom: a storyboard you and your agent edit together, laid out like a video editor",
   "bin": {
     "sb": "./sb"
   },

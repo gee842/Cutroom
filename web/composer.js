@@ -12,7 +12,7 @@ import { pause, seek, soundTime } from './player.js';
 import { sceneColor } from './viewer.js';
 import { wire, chips, takeFiles, pendingFiles } from './attach.js';
 import { openAnnotator } from './annotate.js';
-import { handOff, claudeState } from './handoff.js';
+import { handOff, agentState } from './handoff.js';
 import { pickedForNote, soundName, soundShort, clearSounds } from './soundview.js';
 
 const bar = $('#composerBar'), sceneBtn = $('#cbScene'), frameBtn = $('#cbFrame'), frameLabel = $('#cbFrameLabel'), tcEl = $('#cbTc');
@@ -86,10 +86,10 @@ function render() {
   updateAdd();
   const notes = unsentNotes().length, changes = unsentChanges();
   sendAllBtn.hidden = !notes && !changes;
-  if (notes || changes) sendAllBtn.replaceChildren(h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Send ${notes + changes} to Claude`);
+  if (notes || changes) sendAllBtn.replaceChildren(h('span', { html: icons.spark, style: { display: 'inline-grid' } }), `Send ${notes + changes}`);
 }
 
-// The Send button's card: what it hands Claude (sendList), so you can check before you send. A long list shows
+// The Send button's card lists what is queued, so you can check before you send. A long list shows
 // its first rows and how many more, so the card stays on screen.
 function sendCard() {
   const notes = unsentNotes().length, changes = unsentChanges();
@@ -103,7 +103,7 @@ function sendCard() {
     h('div.tip-head', 'Not sent yet'),
     notes > 0 && [h('div.tip-sub', plural(notes, 'note')), rows(list.notes)],
     changes > 0 && [h('div.tip-sub', `${plural(changes, 'change')} you made on the board`), rows(list.changes)],
-    h('div.tip-sub', 'Send hands Claude all of them (⌘⏎).'),
+    h('div.tip-sub', 'Send queues all of them for the agent (⌘⏎).'),
   ];
 }
 sendAllBtn.card = sendCard;
@@ -134,11 +134,11 @@ export function noteOnSoundtrack(t = null) {
 }
 
 const unsentNotes = () => (S.board ? S.board.notes.filter(n => n.author === 'you' && !n.sent && !n.resolved) : []);
-// Your own changes to the board since you last sent: they go to Claude with the notes.
+// Your own changes to the board since you last sent: they go to the agent with the notes.
 const unsentChanges = () => (S.board ? editList(S.board).length : 0);
 export const waiting = (notes, changes) => [notes && plural(notes, 'note'), changes && plural(changes, 'change')].filter(Boolean).join(' and ');
 
-// Enter: add the note to the board. Claude doesn't get it until you send. One at a time: a held Enter or a
+// Enter: add the note to the board. The agent doesn't get it until you send. One at a time: a held Enter or a
 // double click on Add makes one note, not several.
 let adding = false;
 async function add() {
@@ -176,7 +176,7 @@ async function addNote() {
   emit('select');
 }
 
-// Send: hand every unsent note to Claude at once.
+// Send: queue every unsent note at once.
 export async function sendAll() {
   if (text.value.trim() || pendingFiles('bar').length) await add();
   const notes = unsentNotes();
@@ -184,19 +184,16 @@ export async function sendAll() {
   return sendNotes(notes);
 }
 
-// Hand notes to Claude, then say honestly what happens to them. `what` names them for the user. A session
-// listening has them now; a busy one (working on earlier notes) gets them the moment it's done; with
-// neither, nothing will notice them by itself, so the hand-off message is offered.
+// Queue notes for the board. Offer a handoff prompt if no session is listening or working.
 export async function sendNotes(notes, { what = notes.length ? plural(notes.length, 'note') : '' } = {}) {
-  const changes = unsentChanges();
+  const slug = S.slug, changes = unsentChanges();
   const j = await commit([{ op: 'notes.send', ids: notes.map(n => n.id) }]);
-  if (!j) return;
+  if (!j || S.slug !== slug) return;
   render();
   if (changes) what = [what, plural(changes, 'change')].filter(Boolean).join(' and ');
-  const them = notes.length + changes > 1 ? 'them' : 'it';
-  const st = claudeState(S.board.owner);
-  if (st.key === 'listening') return toast(`Sent ${what} to Claude: it has ${them} now`);
-  if (st.key === 'busy') return toast(`Sent ${what}. Claude is working on your earlier notes and gets ${them} the moment it’s done`, { ms: 5000 });
+  const st = agentState(S.board.owner);
+  if (st.key === 'listening') return toast(`Sent ${what}. An agent is listening.`);
+  if (st.key === 'busy') return toast(`Sent ${what}. Queued for the next time an agent listens.`, { ms: 5000 });
   handOff({ sent: what });
 }
 

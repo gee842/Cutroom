@@ -398,7 +398,7 @@ test('the user’s own changes wait for their Send, each as what it was', () => 
   b = apply(b, [{ op: 'scene.set', id: s2, fields: { duration: 3 } }], you);
   const sent = applyOps(b, [{ op: 'notes.send' }], you);
   assert.deepEqual(sent.applied[0].edits.map(e => [e.key, e.before, e.now]), [[s4, false, true], [`${s2}.duration`, 1.5, 3]]);
-  assert.equal(sent.summaries[0], 'sent 2 changes to Claude');
+  assert.equal(sent.summaries[0], 'sent 2 changes');
   assert.equal(sent.board.edits, undefined);
   assert.deepEqual(applyOps(sent.board, sent.inverse, you).board.edits, b.edits);
   assert.throws(() => applyOps(sent.board, [{ op: 'notes.send' }], you), /no unsent notes or changes/);

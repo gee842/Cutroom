@@ -701,10 +701,13 @@ button.link.more { display: block; margin-top: 3px; font-weight: 500; color: var
 .shapes { flex-wrap: wrap; }
 
 
-/* handing a board to Claude */
+/* handing a board to an agent */
 .handoff h2 { margin: 0 0 8px; }
+.handoff-clients { margin-bottom: 10px; }
+.handoff-clients button { height: 26px; }
 .handoff p { margin: 0 0 12px; color: var(--text-2); line-height: 1.5; }
 .handoff .handoff-text { font: 11.5px/1.55 var(--mono); resize: none; }
+.handoff .text-btn:disabled { opacity: 0.5; cursor: default; }
 .handoff-status { display: flex; align-items: center; min-height: 20px; margin-top: 10px; font-size: 12px; }
 .handoff-status .wait { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .handoff-status .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--st-approved); font-weight: 600; }

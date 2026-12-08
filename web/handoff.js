@@ -1,104 +1,152 @@
-// Claude's session on a board: whether it's there (listening, busy, gone, or never there), finding its
-// window (a ping), and handing the board to a session. The server writes the hand-off message for a
-// Claude Code session: take over a new board, pick one up again, or start on notes the user just sent.
-// The user pastes it into a session, and the moment an agent is listening the card says so and goes.
+// Board presence, pinging a session, and copying handoff instructions for the selected app.
 
 import { S, on, activeSay } from './store.js';
-import { h, modal, ago, toast } from './util.js';
+import { h, modal, ago, toast, authorName } from './util.js';
 import { icons } from './icons.js';
 
-let card = null; // the open card: { el, update, close }
+let card = null;
 let pending = null; // a board to hand over as soon as it opens
+let preferredAgent = 'claude';
+try { if (localStorage.getItem('sb.handoffAgent') === 'codex') preferredAgent = 'codex'; } catch {}
 
 // `sent` names notes just sent while nobody was listening ("2 notes", "a render request").
-export async function handOff({ sent = null } = {}) {
+export function handOff({ sent = null } = {}) {
   if (!S.board) return;
-  const r = await fetch(`/api/boards/${encodeURIComponent(S.slug)}/handoff${sent ? `?sent=${encodeURIComponent(sent)}` : ''}`);
-  const { text } = await r.json();
   card?.close();
-  const b = S.board, owner = b.owner;
-  const many = / and /.test(sent || '') || +(/^\d+/.exec(sent || '')?.[0] ?? 1) > 1;
-  const message = h('textarea.field.handoff-text', { readOnly: true, rows: 4 });
-  message.value = text;
+  const slug = S.slug, { title, owner } = S.board;
+  let agent = preferredAgent;
+  let request, loading;
+  const message = h('textarea.field.handoff-text', { readOnly: true, rows: 4, 'aria-label': 'Handoff message' });
   const copy = h('button.text-btn.primary', {
     onclick: async () => {
-      try { await navigator.clipboard.writeText(text); } catch { message.select(); document.execCommand('copy'); }
-      copy.textContent = 'Copied';
+      const copiedRequest = request;
+      try { await navigator.clipboard.writeText(message.value); } catch {
+        if (!current(copiedRequest)) return;
+        message.select();
+        if (!document.execCommand('copy')) return toast('Copy the selected message manually', { err: true });
+      }
+      if (current(copiedRequest)) copy.textContent = 'Copied';
     },
   }, 'Copy message');
-  const status = h('div.handoff-status');
-  const el = h('div.handoff',
-    h('h2', sent ? 'Sent, but no Claude session is listening' : owner ? `Get Claude back on “${b.title}”` : `Hand “${b.title}” to Claude`),
+  const choices = Object.entries({ claude: 'Claude Code', codex: 'Codex' }).map(([value, label]) => [value,
+    h('button', { type: 'button', onclick: () => {
+      if (agent === value) return;
+      agent = preferredAgent = value;
+      try { localStorage.setItem('sb.handoffAgent', value); } catch {}
+      load();
+    } }, label),
+  ]);
+  const status = h('div.handoff-status', { role: 'status' });
+  const titleText = sent ? 'Sent while no agent was listening' : owner ? `Resume “${title}” with an agent` : `Hand “${title}” to an agent`;
+  const el = h('div.handoff', { role: 'dialog', 'aria-labelledby': 'handoffTitle' },
+    h('h2#handoffTitle', titleText),
+    h('div.seg.handoff-clients', { role: 'group', 'aria-label': 'Agent app' }, choices.map(([, button]) => button)),
     h('p', sent
-      ? `${sent[0].toUpperCase() + sent.slice(1)} ${many ? 'are' : 'is'} marked as sent. Paste this into ${owner ? `${owner}’s session` : 'a Claude Code session'} so it picks ${many ? 'them' : 'it'} up and keeps listening:`
-      : `Paste this into a Claude Code session: a new one, or one you have open. ${owner ? 'It picks the board up where it left off' : 'It owns the board from then on, fills it in and lays the idea out'}, and listens for your notes.`),
-    message, status,
+      ? 'Paste this into a session in the selected app to pick up what you sent and listen for your next notes.'
+      : 'Paste this into a session in the selected app. You can use an open session or start a new one.'),
+    message,
+    status,
     h('div.row', h('button.text-btn', { onclick: () => close() }, 'Close'), copy));
-  const close = modal([el]);
-  message.style.height = `${Math.min(360, message.scrollHeight + 2)}px`; // the whole message, without scrolling
-  const wasListening = S.presence.watching > 0;
-  card = {
-    el,
-    close,
-    update() {
-      const on = S.presence.watching > 0;
-      status.replaceChildren(on
-        ? h('span.ok', h('span', { html: icons.check }), `${S.board.owner || 'Claude'} is listening.`)
-        : h('span.wait', h('span.spin'), 'Waiting for a Claude session to start listening…'));
-      if (on && !wasListening) setTimeout(() => el.isConnected && close(), 1800);
-    },
-  };
-  card.update();
+  const closeModal = modal([el]);
+  function close() {
+    request?.abort();
+    closeModal();
+  }
+  function current(controller) {
+    return !controller.signal.aborted && el.isConnected && S.slug === slug;
+  }
+  function update() {
+    if (loading) status.replaceChildren(h('span.wait', h('span.spin'), 'Loading handoff message…'));
+    else if (!message.value) status.replaceChildren('Couldn’t load the handoff message. ', h('button.link', { onclick: load }, 'Retry'));
+    else if (S.presence.watching > 0) status.replaceChildren(h('span.ok', h('span', { html: icons.check }), 'An agent is listening on this board.'));
+    else status.replaceChildren(h('span.wait', 'No agent is listening on this board yet.'));
+  }
+  async function load() {
+    request?.abort();
+    const controller = request = new AbortController();
+    const params = new URLSearchParams({ agent });
+    if (sent) params.set('sent', sent);
+    for (const [value, button] of choices) {
+      button.classList.toggle('on', value === agent);
+      button.setAttribute('aria-pressed', String(value === agent));
+    }
+    message.value = '';
+    message.style.height = '';
+    copy.disabled = true;
+    copy.textContent = 'Copy message';
+    loading = true;
+    update();
+    try {
+      const r = await fetch(`/api/boards/${encodeURIComponent(slug)}/handoff?${params}`, { signal: controller.signal });
+      const { text } = await r.json();
+      if (!r.ok || typeof text !== 'string' || !text) throw new Error('No handoff message received');
+      if (!current(controller)) return;
+      message.value = text;
+      message.style.height = `${Math.min(360, message.scrollHeight + 2)}px`;
+      copy.disabled = false;
+    } catch {
+      if (!current(controller)) return;
+    }
+    loading = false;
+    update();
+  }
+  card = { el, slug, close, update };
+  load();
+  choices.find(([value]) => value === agent)[1].focus();
 }
 
-// Whether Claude has this board, from the server's presence `p`: listening for notes (a green light that
+// Whether an agent has this board, from the server's presence `p`: listening for notes (a green light that
 // pings), working on notes it was given (orange: what you send now reaches it when it's done), not
 // listening (red), or no session yet (grey). `word` names the state; `tip` says what it means for you.
-export function claudeState(owner, p = S.presence) {
-  if (p.watching > 0 || (p.answeringUntil || 0) > Date.now()) return { key: 'listening', light: 'is-on is-live', word: 'Listening', tip: 'Notes you send reach it the moment you send them.' };
-  if ((p.busyUntil || 0) > Date.now()) return { key: 'busy', light: 'is-work', word: 'Working', tip: 'On the notes it was given. What you send now reaches it the moment it’s done.' };
-  if (owner) return { key: 'away', light: 'is-off', word: 'Not listening', tip: 'Notes you send wait until it listens again.' };
-  return { key: 'none', light: 'is-none', word: 'No session yet', tip: 'No Claude Code session has this board yet.' };
+export function agentState(owner, p = S.presence) {
+  if (p.watching > 0 || (p.answeringUntil || 0) > Date.now()) return { key: 'listening', light: 'is-on is-live', word: 'Listening', tip: 'An agent is listening for your notes.' };
+  if ((p.busyUntil || 0) > Date.now()) return { key: 'busy', light: 'is-work', word: 'Working', tip: 'New notes are queued until an agent listens again.' };
+  if (owner) return { key: 'away', light: 'is-off', word: 'Not listening', tip: 'Your notes are queued until an agent listens again.' };
+  return { key: 'none', light: 'is-none', word: 'No session yet', tip: 'No agent session has this board yet.' };
 }
-export const reachable = (owner, p = S.presence) => ['listening', 'busy'].includes(claudeState(owner, p).key);
+export const reachable = (owner, p = S.presence) => ['listening', 'busy'].includes(agentState(owner, p).key);
 
-// What to do about Claude, wherever it's offered: ping a session that's there (to find its window), get
-// one back, or hand the board over. `again` after a ping.
-export const claudeAct = () => (reachable(S.board?.owner) ? ping() : handOff());
-export const claudeButton = (owner, { again = false } = {}) => (reachable(owner)
-  ? h('button.text-btn', { onclick: () => ping() }, again ? 'Ping again' : 'Ping')
-  : h('button.text-btn', { onclick: () => handOff() }, owner ? 'Get it back…' : 'Hand to Claude…'));
+// Clicking the presence light pings a session that's there or offers the handoff dialog.
+export const agentAct = () => (reachable(S.board?.owner) ? ping() : handOff());
 
 // Find the session's window among several: it says which board it's on, in that window. A session
 // waiting for notes hears it at once; a busy one when it's done.
 export async function ping() {
-  const r = await fetch(`/api/boards/${encodeURIComponent(S.slug)}/ping`, { method: 'POST' });
-  if (!r.ok) return toast('The ping didn’t go through', { err: true });
-  const { heardNow } = await r.json();
-  toast(heardNow ? 'Pinged: look for its line in your Claude Code windows' : 'Pinged: it answers in its window the moment it’s done');
+  const slug = S.slug;
+  try {
+    const r = await fetch(`/api/boards/${encodeURIComponent(slug)}/ping`, { method: 'POST' });
+    if (!r.ok) throw new Error('Ping failed');
+    const { heardNow } = await r.json();
+    if (S.slug === slug) toast(heardNow ? 'Pinged: look for the reply in your agent session' : 'Ping queued for the next time an agent listens');
+  } catch {
+    if (S.slug === slug) toast('The ping didn’t go through', { err: true });
+  }
 }
 
-// The card on Claude's light: the state, which session it is, what it's doing, and the one thing to do
-// about it: ping it, get it back, or hand the board over.
+// The card on the presence light: the board's owner, status and available actions.
 export function presenceCard() {
   const b = S.board;
   if (!b) return null;
-  const p = S.presence, st = claudeState(b.owner, p), say = activeSay();
+  const p = S.presence, st = agentState(b.owner, p), say = activeSay();
   const pinged = p.ping && Date.now() - p.ping.at < 10 * 60_000 ? p.ping : null;
   const near = st.key === 'listening' || st.key === 'busy';
   return [
     h('div.tip-head', h('i.light', { class: st.light }), st.word),
-    b.owner && h('div.tip-who', b.owner),
+    b.owner && h('div.tip-who', `Owner: ${b.owner}`),
     h('div.tip-text', st.tip),
-    say && h('div.tip-say', say.text),
+    say && h('div.tip-say', `${authorName(say.author || 'agent')}: ${say.text}`),
     st.key === 'busy' && p.lastAgentAt > 0 && h('div.tip-sub', `Last heard from ${ago(new Date(p.lastAgentAt).toISOString())}`),
-    pinged && near && h('div.tip-ping', pinged.heard ? 'It heard your ping: look for its line in your Claude Code windows.' : 'Pinged: it answers in its window the moment it’s done.'),
-    h('div.tip-actions', near && h('span.tip-hint', 'Ping it to find its window'), claudeButton(b.owner, { again: !!pinged })),
+    pinged && near && h('div.tip-ping', pinged.heard ? 'Look for the ping reply in your agent session.' : 'Ping queued for the next time an agent listens.'),
+    h('div.tip-actions',
+      near && h('button.text-btn', { onclick: ping, title: 'Ping the agent to find its session' }, pinged ? 'Ping again' : 'Ping'),
+      h('button.text-btn', { onclick: () => handOff() }, b.owner ? 'Handoff…' : 'Hand to an agent…')),
   ];
 }
 
 // After making a board: hand it over once the editor has opened it.
 export const handOffWhenOpen = slug => { pending = slug; };
 
-on('presence', () => card?.el.isConnected && card.update());
+on('presence', () => card?.el.isConnected && card.slug === S.slug && card.update());
+on('board-opening', () => { card?.close(); card = null; });
+on('board-deleted', slug => { if (card?.slug === slug) { card.close(); card = null; } });
 on('open', () => { if (pending && pending === S.slug) { pending = null; handOff(); } });

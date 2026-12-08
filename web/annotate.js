@@ -1,6 +1,6 @@
 // The annotator: a frame opened large over the editor, to show exactly what a note is about. Draw
 // boxes, brush strokes, arrows and points; each mark is numbered and gets its own words. It saves as
-// one frame note. Claude reads every mark (where it is, as fractions and pixels, and what you wrote)
+// one frame note. The agent reads every mark (where it is, as fractions and pixels, and what you wrote)
 // and sees the frame with the marks drawn on it, made here from exactly what you saw.
 
 import { S, on, emit, here, commit, mediaUrl, sceneRange, sceneColor, hold } from './store.js';
@@ -542,7 +542,7 @@ function onKeyUp(e) {
 
 // ---------------------------------------------------------------- saving
 
-// The frame with the marks and their words drawn on it, at the frame's own size: the picture Claude
+// The frame with the marks and their words drawn on it, at the frame's own size: the picture the agent
 // looks at. Sizes are relative to a 1280-wide frame, so it reads the same at any resolution.
 async function composite() {
   const iw = A.img.naturalWidth, ih = A.img.naturalHeight, k = iw / 1280;
@@ -751,16 +751,16 @@ function side() {
   const unsent = S.board.notes.filter(n => n.author === 'you' && !n.sent && !n.resolved && n.id !== A.noteId).length + 1;
   const nothing = !A.marks.length && !A.overall.trim();
   const foot = A.readOnly
-    ? h('div.anno-foot', h('span.anno-hint', 'Sent to Claude. Reply or resolve it in the Notes panel.'), h('button.text-btn.primary', { onclick: () => close(true) }, 'Close'))
+    ? h('div.anno-foot', h('span.anno-hint', 'Sent. Reply or resolve it in the Notes panel.'), h('button.text-btn.primary', { onclick: () => close(true) }, 'Close'))
     : A.discard
       ? h('div.anno-foot.ask', h('span', `Discard ${A.marks.length ? plural(A.marks.length, 'mark') : 'your changes'}?`),
           h('button.text-btn', { onclick: () => { A.discard = false; side(); } }, 'Keep editing'),
           h('button.text-btn.primary.danger-fill', { onclick: () => close(true) }, 'Discard'))
       : h('div.anno-foot',
           h('span.grow'),
-          h('button.anno-add', { disabled: A.saving || nothing, onclick: () => save(false), title: 'Add it to your notes, like Add in the message bar: it goes to Claude with the rest when you send (⏎)' }, A.saving ? 'Saving…' : A.noteId ? 'Save' : 'Add note', h('span.k', '⏎')),
-          h('button.cb-sendall', { disabled: A.saving || nothing, onclick: () => save(true), title: unsent > 1 ? `Send it to Claude now, with your ${plural(unsent - 1, 'other note')} not sent yet (⌘⏎)` : 'Send it to Claude now (⌘⏎)' },
-            h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Send to Claude', unsent > 1 && h('span.with', `+${unsent - 1}`)));
+          h('button.anno-add', { disabled: A.saving || nothing, onclick: () => save(false), title: 'Add it to your notes, like Add in the message bar: it goes with the rest when you send (⏎)' }, A.saving ? 'Saving…' : A.noteId ? 'Save' : 'Add note', h('span.k', '⏎')),
+          h('button.cb-sendall', { disabled: A.saving || nothing, onclick: () => save(true), title: unsent > 1 ? `Send it now, with your ${plural(unsent - 1, 'other note')} not sent yet (⌘⏎)` : 'Send it now (⌘⏎)' },
+            h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Send now', unsent > 1 && h('span.with', `+${unsent - 1}`)));
   A.footEl.replaceChildren(foot);
   A.listEl.replaceChildren(
     h('div.anno-side-head', h('span.label', 'Marks', h('em', A.marks.length ? String(A.marks.length) : ''))),

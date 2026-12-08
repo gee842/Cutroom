@@ -335,7 +335,7 @@ function renderClips() {
     el.append(h('div.cur'), h('div.ring'));
     if (say?.scene === s.id) {
       el.classList.add('working');
-      el.title += `\n${b.owner || 'Claude'}: ${say.text}${say.progress != null ? ` · ${Math.round(say.progress * 100)}%` : ''}`;
+      el.title += `\n${authorName(say.author || 'agent')}: ${say.text}${say.progress != null ? ` · ${Math.round(say.progress * 100)}%` : ''}`;
       el.append(h('div.work', { class: say.progress == null ? 'spin' : '', style: { '--p': say.progress ?? 0.25 } }));
     }
     el.append(...[
@@ -456,9 +456,9 @@ const cardState = n => { const s = noteState(n); return { draft: 'unsent', sent:
 const cardText = n => [n.render && `Render ${renderLabel(n)}`, n.text.replace(/\s+/g, ' ')].filter(Boolean).join(' · ')
   || n.markup?.marks.map(m => m.text).filter(Boolean).join(' · ') || n.files?.map(f => f.name).join(', ') || '';
 const cardFlags = st => [
-  st === 'replied' && h('span.nflag', { html: icons.reply, title: 'Claude replied' }),
-  st === 'read' && h('span.nflag.read', { html: icons.check, title: 'Claude has read it' }),
-  st === 'working' && h('span.nflag.working', { title: 'Claude is working on it' }),
+  st === 'replied' && h('span.nflag', { html: icons.reply, title: 'Agent replied' }),
+  st === 'read' && h('span.nflag.read', { html: icons.check, title: 'Read by an agent' }),
+  st === 'working' && h('span.nflag.working', { title: 'Work in progress' }),
 ];
 
 // Notes on the soundtrack: a card at their moment in the Audio lane, and a chip in its head for those
@@ -947,7 +947,7 @@ scroll.addEventListener('contextmenu', e => {
       { label: 'Duplicate', icon: 'copy', key: '⌘D', onclick: () => actions.duplicate(id) },
       canSplit && { label: 'Split at playhead', icon: 'split', key: 'S', onclick: () => actions.split() },
       { label: 'Add a still or clip…', icon: 'upload', onclick: () => actions.pickFile({ scene: id }) },
-      { label: 'Ask Claude to render it…', icon: 'render', onclick: () => openRender({ scene: id }) },
+      { label: 'Request a render…', icon: 'render', onclick: () => openRender({ scene: id }) },
       '-',
       { head: 'Status' },
       ...STATUSES.map(st => ({ label: st[0].toUpperCase() + st.slice(1), dot: STATUS_COLOR[st], cls: s.status === st ? 'cur checked' : '', onclick: () => commit([{ op: 'scene.set', id, fields: { status: st } }]) })),

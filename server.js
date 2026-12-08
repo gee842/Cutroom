@@ -157,7 +157,7 @@ function reloadFromDisk(L) {
     L.board = board;
     L.written = store.write(L.slug, board);
     L.lastAgentAt = Date.now();
-    const entry = { rev: board.rev, author: 'claude', created: new Date().toISOString(), summaries: ['edited board.json directly'], ops: [] };
+    const entry = { rev: board.rev, author: 'local edit', created: new Date().toISOString(), summaries: ['edited board.json directly'], ops: [] };
     store.appendLog(L.slug, entry);
     broadcast(L, { type: 'reset', board, entry });
     for (const w of L.waiters) w(entry);
@@ -226,7 +226,7 @@ function broadcast(L, msg) {
   }
 }
 
-// Whether a Claude session has the board: watching (waiting for notes right now, or answering a ping
+// Whether an agent session has the board: watching (waiting for notes right now, or answering a ping
 // until answeringUntil, as good as waiting), or busy until busyUntil (it was handed notes, or has one
 // marked working, and hasn't come back to wait: it's working on them, as long as it was heard from in the
 // last half hour). Notes sent while it's busy reach it the moment it waits again.
@@ -293,11 +293,13 @@ async function api(req, res, url, [a, slug, action]) {
 
   const L = open(slug);
   if (!action && req.method === 'GET') return send(res, 200, { slug, board: L.board });
-  // The message that hands this board to a Claude session (?sent=… when notes were just sent to nobody).
-  if (action === 'handoff') {
+  // The message to paste into a session (?sent=… when nobody was listening).
+  if (action === 'handoff' && req.method === 'GET') {
+    const agent = url.searchParams.get('agent') ?? 'claude';
+    if (agent !== 'claude' && agent !== 'codex') return send(res, 400, { error: 'agent must be claude or codex' });
     // After a Send nobody heard: the new session reads it the way a listening one would have, from the send on.
     const last = store.readLog(slug, { limit: 1000 }).findLast(e => (e.ops || []).some(o => o.op === 'notes.send'));
-    return send(res, 200, { text: handoff(L.board, { base: `http://${req.headers.host}`, slug, root: store.ROOT, sent: url.searchParams.get('sent'), since: last ? last.rev - 1 : null }) });
+    return send(res, 200, { text: handoff(L.board, { base: `http://${req.headers.host}`, slug, root: store.ROOT, sent: url.searchParams.get('sent'), since: last ? last.rev - 1 : null, agent }) });
   }
   if (action === 'text') return send(res, 200, boardText(L.board, { slug, dir: store.dir(slug), notes: url.searchParams.get('notes') || 'open' }), 'text/plain; charset=utf-8');
   if (action === 'log') return send(res, 200, { entries: store.readLog(slug, { since: +url.searchParams.get('since') || 0, limit: +url.searchParams.get('limit') || 200 }) });

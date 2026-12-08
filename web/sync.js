@@ -1,6 +1,6 @@
 // The sync control, beside Mute: a listening aid for finding by ear how far something in the picture should move
 // to sit on the sound (words lighting up with the lyrics, a cut on a hit). Nudge the soundtrack later or earlier
-// until it feels right, read the amount, tell Claude, reset. It lives in this browser only: never saved on the
+// until it feels right, read the amount, tell the agent, reset. It lives in this browser only: never saved on the
 // board, never sent, and back to 0 for every board you open.
 
 import { S, on } from './store.js';

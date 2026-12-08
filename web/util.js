@@ -32,7 +32,7 @@ const icon = name => h('span', { html: icons[name] || '', style: { display: 'inl
 export { timecode as tc } from '/lib/ops.js';
 
 export const secs = t => `${+(+t).toFixed(t < 10 ? 2 : 1)}s`;
-// An author as the editor shows them: "You", "Claude".
+// An author as the editor shows them: for example, "You" or "Codex".
 export const authorName = a => a[0].toUpperCase() + a.slice(1);
 
 export function ago(iso) {

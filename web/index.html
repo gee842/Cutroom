@@ -54,14 +54,14 @@
     <button class="update-chip" id="updateChip" hidden title="Cutroom was updated while this tab was open: click to refresh (the board, playhead and selection stay)">Update · Refresh</button>
     <div class="presence has-card connect" id="presence" role="button" tabindex="0" hidden>
       <span class="spark" data-icon="spark"></span>
-      <span class="presence-name">Claude</span>
+      <span class="presence-name">Agent</span>
       <i class="light" id="presenceLight"></i>
       <span class="presence-say" id="presenceSay"></span>
       <button class="presence-scene" id="presenceScene" hidden></button>
       <span class="presence-prog" id="presenceProg" hidden><i></i><em></em></span>
     </div>
     <button class="for-you" id="forYou" hidden></button>
-    <button class="render-btn" id="renderBtn" title="Ask Claude for a render: the 4K master, 1080p or 720p (R)"><span data-icon="render"></span>Render<i class="render-dot" id="renderDot" hidden></i></button>
+    <button class="render-btn" id="renderBtn" title="Request a render at 4K, 1080p or 720p (R)"><span data-icon="render"></span>Render<i class="render-dot" id="renderDot" hidden></i></button>
     <div class="seg" id="viewSeg" role="tablist">
       <button data-view="edit" title="Edit view (G)">Edit</button>
       <button data-view="board" title="Board view (G)">Board</button>
@@ -122,11 +122,11 @@
         <button class="cb-scene" id="cbScene" title="What this message is about — click to choose another scene"></button>
         <button class="cb-frame" id="cbFrame" title="About this exact frame (⇧F)"><span class="cb-check" data-icon="check"></span><span id="cbFrameLabel">Frame</span><span class="cb-tc" id="cbTc"></span></button>
         <div class="cb-field">
-          <textarea id="cbText" rows="1" placeholder="Message Claude…" spellcheck="true"></textarea>
+          <textarea id="cbText" rows="1" placeholder="Add a note…" spellcheck="true"></textarea>
           <button class="cb-clip" id="cbClip" title="Attach a file: a reference still, clip or PDF (or drop or paste one)" data-icon="clip"></button>
           <button class="cb-mark" id="cbMark" title="Mark up this frame: boxes, brush strokes, arrows and points, each with its own words (A)" data-icon="markup"></button>
         </div>
-        <button class="cb-add" id="cbSend" title="Add this note (Enter). Claude gets nothing until you send.">Add<span class="k">⏎</span></button>
+        <button class="cb-add" id="cbSend" title="Add this note as a draft (Enter).">Add<span class="k">⏎</span></button>
         <button class="cb-sendall has-card" id="cbSendAll" hidden></button>
     </div>
 

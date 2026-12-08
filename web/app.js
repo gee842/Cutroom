@@ -14,7 +14,7 @@ import { actions } from './actions.js';
 import { plural, noteState, forYou, sceneStart, aspectName, aspectFrame, RENDER_TYPES, RENDER_QUALITIES, ASPECTS, filmRenderTypes, sceneRender } from '/lib/ops.js';
 import { focusComposer, setFrame, sendAll, annotateHere, waiting } from './composer.js';
 import { openRender } from './render.js';
-import { handOffWhenOpen, claudeState, reachable, claudeAct, presenceCard } from './handoff.js';
+import { handOffWhenOpen, agentState, reachable, agentAct, presenceCard } from './handoff.js';
 import { refreshTip } from './tip.js';
 import { openBoardSettings, openFilm } from './inspector.js';
 
@@ -37,15 +37,14 @@ on('board', () => {
   $('#rulerSeg').hidden = !b.bpm; // without a tempo the ruler counts time, and the choice waits for a board with one
 });
 
-// Claude in the top bar: whether it's listening, what it's doing, on which shot, and how far along.
+// Board presence and the agent’s current scene and progress.
 function renderPresence() {
   const p = S.presence;
   const recent = Date.now() - (p.lastAgentAt || 0) < 90_000;
   const say = activeSay();
   const owner = S.board?.owner;
-  // Just "Claude" and its light; which session it is, what the light means and what to do about it are
-  // in the card on hover. A click pings a session that's there, or hands the board to one that isn't.
-  const st = claudeState(owner, p);
+  // The hover card shows the board owner and actions. A click pings a session or opens the handoff.
+  const st = agentState(owner, p);
   presence.hidden = !S.board;
   presence.classList.toggle('idle', !reachable(owner, p) && !recent && !say);
   presence.classList.toggle('busy', !!say && recent);
@@ -68,8 +67,8 @@ function renderPresence() {
 on('presence', renderPresence);
 on('board', renderPresence);
 presence.card = presenceCard;
-presence.addEventListener('click', e => { if (!e.target.closest('.presence-scene')) claudeAct(); });
-presence.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); claudeAct(); } });
+presence.addEventListener('click', e => { if (!e.target.closest('.presence-scene')) agentAct(); });
+presence.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); agentAct(); } });
 boardMeta.addEventListener('click', () => openBoardSettings());
 // How the film is made, beside its title: the ways its scenes are made (each scene is its own movie), with
 // which scenes each, on hover; the film pane, on click.
@@ -85,7 +84,7 @@ renderKind.card = () => {
 renderKind.addEventListener('click', () => openFilm());
 setInterval(renderPresence, 15000);
 
-// Notes waiting on the user: Claude replied, or Claude wrote to them.
+// Notes waiting on the user: an agent replied or wrote to them.
 function renderForYou() {
   const b = S.board;
   const list = b ? b.notes.filter(forYou) : [];
@@ -111,10 +110,10 @@ async function boardMenu(anchor) {
       h('span.bt', b.title),
       h('span.bsub', [b.owner || 'no owner', ago(new Date(b.updated).toISOString()), plural(b.scenes, 'scene')].join(' · ')),
     ),
-    b.unsent + b.changes > 0 && h('span.bunsent', { 'data-tip': `${waiting(b.unsent, b.changes)} you haven’t sent yet: open the board and press Send to Claude` }, String(b.unsent + b.changes)),
+    b.unsent + b.changes > 0 && h('span.bunsent', { 'data-tip': `${waiting(b.unsent, b.changes)} you haven’t sent yet: open the board and press Send` }, String(b.unsent + b.changes)),
     b.forYou > 0 && h('span.bfor', { 'data-tip': `${plural(b.forYou, 'note')} waiting on you` }, String(b.forYou)),
-    b.listening > 0 ? h('i.light.is-on', { 'data-tip': 'Claude is listening for your notes on this board' })
-      : b.busy && h('i.light.is-work', { 'data-tip': 'Claude is working on your notes on this board' }),
+    b.listening > 0 ? h('i.light.is-on', { 'data-tip': 'An agent is listening for your notes on this board' })
+      : b.busy && h('i.light.is-work', { 'data-tip': 'An agent is working on this board' }),
     h('button.barch', { title: 'Rename, settings, archive or delete', html: icons.more, onclick: ev => { ev.stopPropagation(); boardActions(b, ev.currentTarget.getBoundingClientRect()); } }),
   );
   menu(r.left, r.bottom + 6, [
@@ -162,12 +161,12 @@ on('board-deleted', slug => {
 
 // The whole cut as one mp4 (renders, sketches, cards and the soundtrack), downloaded when ready.
 
-// A new board starts from the idea: what it is, its shape and its frame rate. Claude fills in the rest
+// A new board starts from the idea: what it is, its shape and its frame rate. The agent fills in the rest
 // once it has the board, so the new board opens straight onto handing it over.
 function newBoardForm(onDone) {
   let aspect = '16:9', fps = 30;
-  const brief = h('textarea.field.nb-brief', { rows: 4, placeholder: 'What is it? The idea, the length, the feel, in a few lines. Claude takes it from there.' });
-  const title = h('input.field', { placeholder: 'Title (optional: Claude can name it)' });
+  const brief = h('textarea.field.nb-brief', { rows: 4, placeholder: 'What is it? Describe the idea, the length and the feel in a few lines.' });
+  const title = h('input.field', { placeholder: 'Title (optional)' });
   // A row of choices, like a segmented control.
   const choose = (values, get, set, label) => {
     const seg = h('div.seg.nb-seg');
@@ -230,9 +229,9 @@ function startScreen({ error = null } = {}) {
       ? [h('h1', 'Your boards didn’t open'), h('p', error),
           h('div.row', h('button.text-btn.primary', { onclick: () => route() }, 'Try again'))]
       : [h('h1', 'Start a film'),
-          h('p', 'Say what it is. Cutroom makes a board for it and hands it to Claude, who lays the idea out as scenes on a timeline for you to watch and mark up.'),
+          h('p', 'Describe your film, then hand the new board to Claude Code or Codex to lay out its scenes.'),
           newBoardForm(),
-          h('p.welcome-alt', 'Or ask Claude to plan a film on the storyboard, in any Claude Code session that has the storyboard skill.')],
+          h('p.welcome-alt', 'You can also ask for a storyboard from a session with the Cutroom skill.')],
   )));
   started();
 }
@@ -249,7 +248,7 @@ function started() {
 
 // The agent pointing at something: select it and move the playhead there.
 on('agent-focus', m => {
-  const who = authorName(m.by || 'claude');
+  const who = authorName(m.by || 'agent');
   if (S.playing) pause();
   if (m.note) {
     const n = S.board.notes.find(x => x.id === m.note);
@@ -269,7 +268,7 @@ on('agent-focus', m => {
   }
 });
 
-// ---------------------------------------------------------------- Claude answering your notes
+// ---------------------------------------------------------------- notes activity
 // When an agent replies to, resolves or writes a note, say so; clicking the toast opens the thread.
 on('board', e => {
   for (const batch of e?.batches || []) {
@@ -426,9 +425,9 @@ on('panel', () => setPanel(true));
 const KEYS = [
   ['Space', 'Play / pause'], ['J K L', 'Back, stop, forward (again for 2×, 4×, 8×)'], ['← →', 'Stopped: one frame (⇧ ten). Playing: jump a second (⇧ ten), hold to go faster'],
   ['↑ ↓', 'Previous / next cut'], ['⇧↑ ⇧↓', 'Previous / next note'], ['Home End', 'Start / end'], ['Click the timecode', 'Type a time: 2115, or +12 frames'],
-  ['⇧L', 'Loop the selected scene'], ['M', 'Mute'], ['F', 'Full-screen playback (on/off)'], ['C', 'Add a note'], ['⌘⏎', 'Send your notes to Claude'],
+  ['⇧L', 'Loop the selected scene'], ['M', 'Mute'], ['F', 'Full-screen playback (on/off)'], ['C', 'Add a note'], ['⌘⏎', 'Send your notes'],
   ['⇧F', 'Note about this exact frame (on/off)'], ['A', 'Mark up this frame (or double-click the picture)'],
-  ['R', 'Ask Claude for a render: the film, a scene or a frame'], ['I', 'Hide or show the side panel'],
+  ['R', 'Request a render of the film, a scene or a frame'], ['I', 'Hide or show the side panel'],
   ['N', 'New scene after the selection'], ['S', 'Split at the playhead'], ['⌘D', 'Duplicate scene'], ['⌫', 'Delete scene'],
   ['1 – 4', 'Status: idea, draft, review, approved'], ['[ ]', 'Select previous / next scene'], ['⌘Z  ⇧⌘Z', 'Undo / redo'], ['= −', 'Zoom in / out'],
   ['⇧Z', 'Fit timeline'], ['G', 'Edit / Board view'], ['Pinch · ⌘ scroll', 'Zoom the timeline'], ['Alt-drag an edge', 'Roll a cut'],

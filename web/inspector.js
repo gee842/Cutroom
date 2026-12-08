@@ -1,5 +1,5 @@
 // The right-hand panel. Its first tab belongs to the view: in Edit, the scene (the one selected, or
-// else the one under the playhead); in Board, the film (how it renders, where it stands, Claude, the
+// else the one under the playhead); in Board, the film (how it renders, where it stands, the
 // brief and treatment, its settings). Then every note thread, and the activity feed. It re-renders
 // on every change; typing survives because every field has a key, drafts live in `drafts`, and
 // focus and caret are put back afterwards.
@@ -13,7 +13,7 @@ import { STATUS_COLOR, sceneColor, versionQuality } from './viewer.js';
 import { actions } from './actions.js';
 import { wire, chips, takeFiles, pendingFiles, fileRow } from './attach.js';
 import { openAnnotator, ink } from './annotate.js';
-import { claudeState } from './handoff.js';
+import { agentState } from './handoff.js';
 import { setView } from './grid.js';
 import { colorOfLayer, soundById, soundsLoaded, pickSound, soundCard, audition, setRange } from './soundview.js';
 
@@ -65,13 +65,13 @@ function prose(key, value, save, placeholder) {
   return h('div.md', { title: 'Click to edit', html: markdown(value), onclick: e => { if (e.target.closest('a')) return; editing.add(key); render(); } });
 }
 
-// Something you changed since you last sent (`key` in the board's edits): Claude hasn't seen it yet. Its field
+// Something you changed since you last sent (`key` in the board's edits): the agent hasn't seen it yet. Its field
 // gets a dashed edge, like a note not sent, and this says so, with a way to put back what was there.
 function unsent(key, putBack, show = v => (v == null || v === '' ? 'It was empty.' : String(v))) {
   const e = S.board.edits?.[key];
   if (!e) return null;
   const back = h('button.link.has-card', { onclick: () => putBack(e.before) }, h('span', { html: icons.undo }), 'Put back');
-  back.card = () => [h('div.tip-head', 'What was there'), h('div.tip-text.tip-was', clipText(show(e.before), 320)), h('div.tip-sub', 'Your change goes to Claude with your next Send.')];
+  back.card = () => [h('div.tip-head', 'What was there'), h('div.tip-text.tip-was', clipText(show(e.before), 320)), h('div.tip-sub', 'Your change goes with your next Send.')];
   return h('span.unsent-edit', h('span', 'Not sent'), back);
 }
 const clipText = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
@@ -187,7 +187,7 @@ const shownScene = () => scene(S.sel.scene) || (S.board?.scenes.length ? here()?
 
 function scenePanel() {
   const s = shownScene();
-  if (!s) return h('div.sec', h('div.hint', 'No scenes yet. Add one with N, or hand the board to Claude to lay the idea out.'));
+  if (!s) return h('div.sec', h('div.hint', 'No scenes yet. Add one with N, or hand the board to an agent to lay the idea out.'));
   const following = !scene(S.sel.scene);
   const b = S.board;
   const rows = layout(b);
@@ -255,7 +255,7 @@ function scenePanel() {
 }
 
 // How this scene is made. Every scene is its own little movie: one is ray traced, the next an edit of 4K
-// footage. You pick the way; Claude says what draft and final mean for it and the command that renders it. The
+// footage. You pick the way; the agent says what draft and final mean for it and the command that renders it. The
 // cut fits every scene to the film's frame and frame rate.
 function renderAsSection(s, b, set, was) {
   const how = sceneRender(b, s), own = !!s.render;
@@ -269,7 +269,7 @@ function renderAsSection(s, b, set, was) {
     pick,
     h('div.render-what', how ? RENDER_TYPES[how.type].what : 'Pick how this scene is made: each scene is its own movie, and the cut joins them.'),
     rows.length > 0 && h('div.props.wide.render-rows', rows.map(([k, v]) => [h('span.label', k), h('span.render-q', v)])),
-    how && !how.draft && !how.final && h('div.hint', 'Claude fills in what draft and final mean for it.'),
+    how && !how.draft && !how.final && h('div.hint', 'The agent fills in what draft and final mean for it.'),
   );
 }
 
@@ -282,7 +282,7 @@ function playing(s) {
 }
 
 // A shot's versions as its history, oldest first: the idea sketches, then renders. One is active.
-// While Claude says it's working on this shot, the version it's making shows at the end.
+// While the agent says it's working on this shot, the version it's making shows at the end.
 // A version's name on its tile: what the model calls it, except that an SVG sketch is a drawing.
 const versionTitle = r => {
   if (r.sketch && /\.svg$/i.test(r.file)) return 'Drawing';
@@ -319,7 +319,7 @@ function rendersSection(s) {
       h('span.label', 'Versions', h('em', s.renders.length ? String(s.renders.length) : ''), arriving && h('em.arr', '· one arriving')),
     ),
     h('div.versions', { style: { '--ar': `${S.board.width} / ${S.board.height}` } }, tiles),
-    !s.renders.length && !arriving && h('div.hint', { style: { marginTop: '8px' } }, 'Drop a still or clip here, on the monitor or on the scene, or ask Claude for a sketch.'),
+    !s.renders.length && !arriving && h('div.hint', { style: { marginTop: '8px' } }, 'Drop a still or clip here, on the monitor or on the scene, or ask an agent for a sketch.'),
   );
   sec.addEventListener('dragover', e => { e.preventDefault(); sec.classList.add('drop-target'); });
   sec.addEventListener('dragleave', () => sec.classList.remove('drop-target'));
@@ -359,7 +359,7 @@ function timeLine(b, row) {
 
 // ---------------------------------------------------------------- board
 
-// The film, beside the wall: how it renders, where it stands, the brief and the treatment (Claude is in the
+// The film, beside the wall: how it renders, where it stands, the brief and treatment (presence is in the
 // top bar, always). The
 // settings it rarely changes once it's set up come last, folded, with their values summed up beside them.
 let settingsOpen = (() => { try { return localStorage.getItem('sb.film.settings') === '1'; } catch { return false; } })();
@@ -447,7 +447,7 @@ function progress(b) {
 }
 
 // How the film is made: scene by scene, each its own movie, each its own way (set on the scene). The ways it
-// mixes, with how many scenes each (what each is, on hover); the default for scenes that don't say, as Claude
+// mixes, with how many scenes each (what each is, on hover); the default for scenes that don't say, as the agent
 // set it; and what the cut does with them.
 function renderInfo(b) {
   const types = filmRenderTypes(b);
@@ -457,7 +457,7 @@ function renderInfo(b) {
     types.length > 0 && b.scenes.length > 0 && h('div.render-kind', types.filter(n).map(t => h('span', { 'data-tip': RENDER_TYPES[t].what }, RENDER_TYPES[t].label, h('em', String(n(t)))))),
     unset > 0 && b.scenes.length > 0 && h('div.hint', `${plural(unset, 'scene')} not set yet`),
     h('div.render-q', `Each scene is its own movie, made its own way (set it on the scene). The cut fits them all to the film: ${aspectName(b)} at ${+b.fps} fps.`),
-    def && h('div.props.wide', h('span.label', 'Default'), h('span.render-q', { title: 'For scenes that don’t say how they are made (set by Claude)' }, def)),
+    def && h('div.props.wide', h('span.label', 'Default'), h('span.render-q', { title: 'For scenes that don’t say how they are made (set by the agent)' }, def)),
   );
 }
 
@@ -524,17 +524,17 @@ function scopePill(n) {
 }
 const tcOf = t => tcFmt(t, S.board.fps);
 
-// Where a note is in its life, from the user's side: not sent, sent, read by Claude, being worked on,
+// Where a note is in its life, from the user's side: not sent, sent, read by an agent, being worked on,
 // answered, done. Shown as a light; the tip says it in words.
 export function noteStatus(n) {
   const key = noteState(n);
   switch (key) {
     case 'done': return { key, light: 'is-done', label: 'Resolved', tip: `Resolved${n.resolvedBy ? ` by ${authorName(n.resolvedBy)}` : ''}. Reopen it if it isn’t done.` };
-    case 'draft': return { key, light: 'is-unsent', label: 'Not sent', tip: 'Not sent yet: it goes to Claude with your other notes when you press Send to Claude.' };
-    case 'working': return { key, light: 'is-work', label: 'Working', tip: `${authorName(n.readBy || 'claude')} is working on it.` };
+    case 'draft': return { key, light: 'is-unsent', label: 'Not sent', tip: 'Not sent yet: it goes with your other notes when you press Send.' };
+    case 'working': return { key, light: 'is-work', label: 'Working', tip: 'Work in progress.' };
     case 'replied': return { key, light: 'is-ask', label: 'Replied', tip: `${authorName(n.replies.at(-1).author)} replied: read it, then reply or mark it done.` };
-    case 'read': return { key, light: 'is-read', label: 'Read', tip: `Read by ${authorName(n.readBy || 'claude')} ${ago(n.read)}.` };
-    case 'sent': return { key, light: 'is-sent', label: 'Sent', tip: 'Sent: Claude hasn’t picked it up yet.' };
+    case 'read': return { key, light: 'is-read', label: 'Read', tip: `Read by ${authorName(n.readBy || 'agent')} ${ago(n.read)}.` };
+    case 'sent': return { key, light: 'is-sent', label: 'Sent', tip: 'Sent: no agent has picked it up yet.' };
     default: return { key, light: 'is-ask', label: `From ${authorName(n.author)}`, tip: `${authorName(n.author)} wrote this note to you.` };
   }
 }
@@ -679,7 +679,7 @@ function notesPanel() {
     ),
     groups.length
       ? groups.map(g => h('div.ngroup', { class: g.current ? 'current' : '' }, g.head, g.notes.map(noteCard)))
-      : h('div.sec', h('div.empty-notes', { title: 'Write as many notes as you like; Send to Claude sends them all at once' }, noteFilter === 'open' ? 'No open notes. Press C to write one.' : noteFilter === 'done' ? 'Nothing resolved yet.' : 'No notes yet.')),
+      : h('div.sec', h('div.empty-notes', { title: 'Send queues all your drafts at once' }, noteFilter === 'open' ? 'No open notes. Press C to write one.' : noteFilter === 'done' ? 'Nothing resolved yet.' : 'No notes yet.')),
   ];
 }
 
@@ -747,11 +747,11 @@ on('board', render);
 on('select', render);
 on('sound', render); // a new set of layers: the notes' sounds may have changed or gone
 on('sound-paint', render); // a sound picked: its card
-// Claude starting or finishing work on this scene changes its versions.
+// The agent’s progress changes which versions appear for this scene.
 let sayKey = '';
 on('presence', () => {
   const s = activeSay();
-  const k = `${claudeState(S.board?.owner).key}|${s ? `${s.scene}|${s.progress}|${s.text}` : ''}`;
+  const k = `${agentState(S.board?.owner).key}|${s ? `${s.scene}|${s.progress}|${s.text}` : ''}`;
   if (k === sayKey) return;
   sayKey = k;
   if (S.tab === 'scene') render();

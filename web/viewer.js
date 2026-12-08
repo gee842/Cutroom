@@ -167,9 +167,9 @@ function update() {
     setLayer('end');
     if (shown.key !== 'empty') {
       endLayer.replaceChildren(h('div.empty-board',
-        h('div', h('b', 'An empty board'), 'Claude lays the film out here, or you can start it yourself.'),
+        h('div', h('b', 'An empty board'), 'Ask an agent to lay out the film, or add the first scene yourself.'),
         h('div.empty-actions',
-          h('button.text-btn.primary', { onclick: () => handOff() }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Hand to Claude'),
+          h('button.text-btn.primary', { onclick: () => handOff() }, h('span', { html: icons.spark, style: { display: 'inline-grid' } }), 'Hand to an agent'),
           h('button.text-btn', { onclick: () => actions.addScene() }, 'Add a scene')),
         h('div.empty-hint', 'or drop clips onto the timeline')));
       shown.key = 'empty';

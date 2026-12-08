@@ -316,7 +316,7 @@ test('boards come in a shape, and the editor can hand one to a Claude session', 
   assert.match(text, /\nUse your storyboard skill \(without it, read http:\/\/127\.0\.0\.1:\d+\/agent first/);
   assert.match(text, /What it's for: A 20 s loop of ink in water/);
   assert.match(text, /starting with a title.*Lay the idea out as scenes with quick sketches/);
-  assert.match(text, new RegExp(`keep \`.*/sb -b ${slug} wait\` running in the background`));
+  assert.match(text, new RegExp(`keep \`SB_PORT=${PORT} .*/sb -b ${slug} wait --since \\d+\` running in the background`));
   await call('POST', `/agent/boards/${slug}/ops`, { ops: [{ op: 'board.set', fields: { owner: 'Claude (ink session)' } }] });
   text = (await call('GET', `/api/boards/${slug}/handoff`)).body.text;
   assert.match(text, /^Pick up my Cutroom storyboard “Untitled” again.*\nUse your storyboard skill/);
@@ -332,6 +332,62 @@ test('agents and browsers get different things at /', async () => {
   const manual = await call('GET', '/agent/help/all');
   assert.equal(manual.status, 200);
   assert.match(manual.body, /`canvas` is 1600×\d+: 1600 wide/);
+});
+
+test('Codex handoff and wait carry the author and revision across sends', async () => {
+  const made = await call('POST', '/agent/boards', { title: 'Codex handoff' });
+  const slug = made.body.board;
+  const api = `/agent/boards/${slug}`;
+  const editor = `/api/boards/${slug}`;
+  const sb = (...args) => new Promise((resolve, reject) => {
+    const env = { ...process.env, SB_PORT: String(PORT), SB_HOME: HOME };
+    execFile(process.execPath, [path.join(ROOT, 'sb'), '-b', slug, '--as', 'codex', ...args],
+      { env, timeout: 6000 }, (err, stdout) => err ? reject(err) : resolve(stdout));
+  });
+  const sendNote = async text => {
+    const added = await call('POST', `${editor}/ops`, {
+      author: 'you', ops: [{ op: 'note.add', note: { text } }],
+    });
+    assert.equal(added.status, 200);
+    const id = added.body.ops[0].note.id;
+    const sent = await call('POST', `${editor}/ops`, { author: 'you', ops: [{ op: 'notes.send', ids: [id] }] });
+    assert.equal(sent.status, 200);
+    return id;
+  };
+  const start = (await call('GET', `${editor}/handoff?agent=codex`)).body.text;
+  assert.match(start, /\$storyboard/);
+  assert.match(start, /--as codex wait --since \d+ --timeout 30/);
+  assert.match(start, new RegExp(`SB_PORT=${PORT}`));
+  assert.equal((await call('GET', `${editor}/handoff?agent=unknown`)).status, 400);
+
+  const first = await sendNote('First pass');
+  const handoff = (await call('GET', `${editor}/handoff?agent=codex&sent=1%20note`)).body.text;
+  assert.match(handoff, /\/wait\?since=\d+&timeout=1&as=codex/);
+  const initial = await sb('wait', '--since', String(made.body.rev), '--timeout', '2');
+  assert.match(initial, /First pass/);
+  const since = /--as codex wait --since (\d+) --timeout 30/.exec(initial)?.[1];
+  assert.ok(since, initial);
+  const second = await sendNote('Sent during the first pass');
+  await sb('reply', first, 'Preview updated', '--resolve');
+  const resumed = await sb('wait', '--since', since, '--timeout', '2');
+  assert.match(resumed, /Sent during the first pass/);
+  assert.doesNotMatch(resumed, /First pass/);
+  const board = (await call('GET', editor)).body.board;
+  const received = board.notes.find(n => n.id === second);
+  assert.equal(received.readBy, 'codex');
+  assert.equal(board.notes.find(n => n.id === first).replies[0].author, 'codex');
+
+  assert.equal((await call('POST', `${editor}/ping`)).status, 200);
+  const ping = await sb('wait', '--since', String(board.rev), '--timeout', '2');
+  assert.match(ping, /pinged you from the editor/);
+  assert.match(ping, new RegExp(`--as codex wait --since ${board.rev} --timeout 30`));
+  const quiet = await sb('wait', '--since', String(board.rev), '--timeout', '1');
+  assert.match(quiet, new RegExp(`--as codex wait --since ${board.rev} --timeout 1`));
+
+  await sb('board', 'owner=Ink session');
+  const reconnect = (await call('GET', `${editor}/handoff?agent=codex`)).body.text;
+  assert.match(reconnect, /\/notes\?as=codex/);
+  assert.match(reconnect, /last revision/);
 });
 
 test('the cut: each scene from its own render, conformed to the film; or what is missing', async () => {

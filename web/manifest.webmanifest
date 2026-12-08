@@ -1,7 +1,7 @@
 {
   "name": "Cutroom",
   "short_name": "Cutroom",
-  "description": "A storyboard you and Claude edit together, laid out like a video editor.",
+  "description": "A storyboard you and an agent edit together, laid out like a video editor.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
