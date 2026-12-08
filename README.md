@@ -149,6 +149,26 @@ pick up anything received while it was idle.
 
 See the [Claude Code and Codex compatibility audit](docs/agent-compatibility.md) for delivery behavior and open gaps.
 
+### Wake an idle Codex chat
+
+For a board whose Send button should start new work in a specific local Codex chat, copy the UUID
+from that chat's link and run:
+
+```bash
+sb -b <board-slug> wake bind <chat-uuid>
+```
+
+Cutroom queues each new Send, including render requests, through `codex queue`. A chat loaded in
+Codex can start the turn while idle. An unloaded chat receives its queued prompt when it loads.
+The binding starts at the current board revision and leaves earlier sends available through the
+ordinary handoff. The linked chat can finish its turn after each batch. Use a single delivery
+path for that board so a separate `sb wait` listener does not act on the same note.
+
+Use `sb -b <board-slug> wake status` to inspect the last queue result and `wake off` to stop
+future submissions. If a submission fails, check the destination chat before running `wake retry`.
+For a custom Codex executable, set `SB_CODEX_BIN` to its absolute path when starting Cutroom.
+[Codex CLI queue](https://learn.chatgpt.com/docs/cli/reference#codex-queue)
+
 ## A tour of the editor
 
 Two views, each with its own side pane: **Edit** (one scene at a time, with the picture and the timeline)

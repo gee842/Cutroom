@@ -24,6 +24,7 @@ import { watchSketches } from './lib/folder.js';
 import { exportAnimatic } from './lib/animatic.js';
 import { cutStatus, exportCut, cutReport } from './lib/cut.js';
 import { overview, boardRows, handoff } from './lib/manual.js';
+import { startWakeWorker, wakeStatus } from './lib/codex-wake.js';
 
 const argPort = process.argv.indexOf('--port');
 const PORT = Number(argPort > 0 ? process.argv[argPort + 1] : process.env.SB_PORT || 8840);
@@ -180,7 +181,7 @@ function commit(L, ops, { author = 'you', client = null } = {}) {
   for (const w of L.waiters) w(entry);
   scheduleRedraw(L);
   if (author !== 'you') broadcast(L, presence(L));
-  return { ...batch, inverse: res.inverse };
+  return { ...batch, inverse: res.inverse, codexWake: wakeStatus(L.slug) };
 }
 
 // Code sketches that follow the film's clock (s.filmT) or use the shared library need their poster
@@ -236,7 +237,7 @@ function presence(L) {
   const working = L.handed || L.board.notes.some(n => noteState(n) === 'working');
   const busyUntil = !watching && working ? L.lastAgentAt + BUSY_FOR : 0;
   const ping = L.ping.at ? { at: L.ping.at, heard: L.ping.heard >= L.ping.at ? L.ping.heard : 0 } : null;
-  return { type: 'presence', watching, answeringUntil: L.answering, busyUntil, say: L.say, lastAgentAt: L.lastAgentAt, ping };
+  return { type: 'presence', watching, answeringUntil: L.answering, busyUntil, say: L.say, lastAgentAt: L.lastAgentAt, ping, codexWake: wakeStatus(L.slug) };
 }
 
 // ---------------------------------------------------------------- http
@@ -547,6 +548,14 @@ async function json(req) {
 }
 
 const agent = agentApi({ open, commit, broadcast, presence, send, json });
+startWakeWorker({
+  boards: () => server.listening && !restarting ? live.keys() : [],
+  base: `http://${HOST}:${PORT}`,
+  changed: slug => {
+    const L = live.get(slug);
+    if (L) broadcast(L, presence(L));
+  },
+});
 
 server.listen(PORT, HOST, () => {
   // Open every board now, so each one's sketches folder is watched from the start.

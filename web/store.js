@@ -83,6 +83,7 @@ let gapTimer = null;
 
 export async function openBoard(slug) {
   es?.close();
+  clearTimeout(gapTimer);
   pending.clear();
   S.slug = slug;
   S.presence = { watching: 0, say: null, lastAgentAt: 0 };
@@ -103,8 +104,9 @@ export async function openBoard(slug) {
 }
 
 function connect() {
-  es = new EventSource(`/api/boards/${encodeURIComponent(S.slug)}/events?client=${clientId}`);
-  es.onmessage = e => {
+  const source = es = new EventSource(`/api/boards/${encodeURIComponent(S.slug)}/events?client=${clientId}`);
+  source.onmessage = e => {
+    if (source !== es) return;
     const msg = JSON.parse(e.data);
     if (msg.type === 'batch') receive(msg);
     else if (msg.type === 'reset') {
@@ -126,9 +128,12 @@ function connect() {
 }
 
 async function refetch() {
-  const r = await fetch(`/api/boards/${encodeURIComponent(S.slug)}`);
+  const slug = S.slug;
+  const r = await fetch(`/api/boards/${encodeURIComponent(slug)}`);
   if (!r.ok) return;
-  S.board = (await r.json()).board;
+  const { board } = await r.json();
+  if (S.slug !== slug || (S.board && board.rev < S.board.rev)) return;
+  S.board = board;
   pending.clear();
   emit('board', { reset: true });
 }

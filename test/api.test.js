@@ -12,6 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'cutroom-test-'));
+const QUEUE_LOG = path.join(HOME, 'codex-queue.jsonl');
+const CODEX = path.join(HOME, 'codex');
+const QUEUE_FAIL = path.join(HOME, 'codex-queue-fail');
 let server;
 
 async function call(method, url, body, headers = {}) {
@@ -25,7 +28,12 @@ async function call(method, url, body, headers = {}) {
 }
 
 before(async () => {
-  server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, SB_HOME: HOME, SB_PORT: String(PORT), SB_AUTORESTART: '' }, stdio: 'ignore' });
+  fs.writeFileSync(CODEX, `#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(QUEUE_LOG)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+if (fs.existsSync(${JSON.stringify(QUEUE_FAIL)})) process.exitCode = 1;
+`, { mode: 0o700 });
+  server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, SB_HOME: HOME, SB_PORT: String(PORT), SB_AUTORESTART: '', SB_CODEX_BIN: CODEX }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`${BASE}/api/ping`)).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 100));
@@ -403,6 +411,55 @@ test('Codex handoff and wait carry the author and revision across sends', async 
   }
   await sendNote('Delivered while the Codex turn was waiting');
   assert.match(await online, /Delivered while the Codex turn was waiting/);
+});
+
+test('a bound board wakes its Codex chat on Send with exactly the queued revision range', async () => {
+  const { body: { board: slug } } = await call('POST', '/agent/boards', { title: 'Wake fixture' });
+  const editor = `/api/boards/${slug}`;
+  const agent = `/agent/boards/${slug}`;
+  const sb = (...args) => execFileSync(process.execPath, [path.join(ROOT, 'sb'), '-b', slug, 'wake', ...args], {
+    env: { ...process.env, SB_HOME: HOME, SB_PORT: String(PORT) }, encoding: 'utf8',
+  });
+  const readQueue = () => fs.existsSync(QUEUE_LOG) ? fs.readFileSync(QUEUE_LOG, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
+  const putNote = async note => (await call('POST', `${editor}/ops`, { ops: [{ op: 'note.add', note }] })).body.ops[0].note.id;
+  const sendNote = async id => (await call('POST', `${editor}/ops`, { ops: [{ op: 'notes.send', ids: [id] }] })).body;
+  const baseline = await sendNote(await putNote({ text: 'Older than binding' }));
+  const thread = '9ea76528-b9b1-4f26-8312-edeb26702ea6';
+  assert.match(sb('bind', thread), /wake-up enabled/i);
+  const draft = await putNote({ text: 'Do not queue drafts', render: { size: '1080p', quality: 'final' } });
+  const first = await sendNote(await putNote({ text: 'First queued send' }));
+  assert.equal(first.codexWake.status, 'armed');
+  for (let i = 0; i < 100 && !readQueue().length; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(readQueue().length, 1);
+  const args = readQueue()[0];
+  assert.deepEqual(args.slice(0, 6), ['--disable', 'daemon_auto_start', 'queue', '--thread', thread, '--message']);
+  assert.match(args[6], new RegExp(`through=${first.rev}&as=codex`));
+  assert.doesNotMatch(args[6], /First queued send|Do not queue drafts/);
+  const second = await sendNote(draft);
+  const result = await call('GET', `${agent}/wait?since=${baseline.rev}&through=${first.rev}&as=codex`);
+  assert.match(result.body, /First queued send/);
+  assert.doesNotMatch(result.body, /Do not queue drafts|Older than binding|listen again/i);
+  const board = (await call('GET', editor)).body.board;
+  assert.equal(board.notes.find(n => n.id === draft).read, null);
+  const render = await call('GET', `${agent}/wait?since=${first.rev}&through=${second.rev}&as=codex`);
+  assert.match(render.body, /RENDER REQUEST.*1080p.*final/);
+  for (let i = 0; i < 100 && readQueue().length < 2; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(readQueue().length, 2);
+  fs.writeFileSync(QUEUE_FAIL, '');
+  const failed = await sendNote(await putNote({ text: 'Queue failure keeps the previous cursor' }));
+  for (let i = 0; i < 100 && readQueue().length < 3; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(readQueue().length, 3);
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  assert.match(sb('status'), new RegExp(`wake-up failed.*through revision ${second.rev}`));
+  assert.equal(readQueue().length, 3, 'an ambiguous submission is not automatically queued again');
+  fs.rmSync(QUEUE_FAIL);
+  assert.match(sb('retry'), /retry pending sends/);
+  for (let i = 0; i < 100 && readQueue().length < 4; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  assert.match(readQueue()[3][6], new RegExp(`since=${second.rev}&through=${failed.rev}`));
+  assert.match(sb('off'), /disabled/i);
+  await sendNote(await putNote({ text: 'After unbinding' }));
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  assert.equal(readQueue().length, 4);
 });
 
 test('the cut: each scene from its own render, conformed to the film; or what is missing', async () => {

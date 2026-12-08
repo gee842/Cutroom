@@ -191,6 +191,7 @@ export async function sendNotes(notes, { what = notes.length ? plural(notes.leng
   if (!j || S.slug !== slug) return;
   render();
   if (changes) what = [what, plural(changes, 'change')].filter(Boolean).join(' and ');
+  if (j.codexWake && j.codexWake.status !== 'failed') return toast(`Sent ${what}. Cutroom will queue them for Codex.`);
   const st = agentState(S.board.owner);
   if (st.key === 'listening') return toast(`Sent ${what}. An agent is listening.`);
   if (st.key === 'busy') return toast(`Sent ${what}. Queued for the next time an agent listens.`, { ms: 5000 });

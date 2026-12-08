@@ -37,7 +37,10 @@ export function handOff({ sent = null } = {}) {
     } }, label),
   ]);
   const status = h('div.handoff-status', { role: 'status' });
-  const codexHint = h('p', 'Keep the Codex turn open for incoming notes. An idle chat picks up notes when you resume it.');
+  const codexHint = h('p', S.presence.codexWake?.status === 'failed'
+    ? 'Automatic wake-up needs attention. Use the handoff below or check sb wake status.'
+    : S.presence.codexWake ? 'This board queues each Send for its linked Codex chat.'
+      : 'Keep the Codex turn open or bind this board to a chat with sb wake bind.');
   const titleText = sent ? 'Sent while no agent was listening' : owner ? `Resume “${title}” with an agent` : `Hand “${title}” to an agent`;
   const el = h('div.handoff', { role: 'dialog', 'aria-labelledby': 'handoffTitle' },
     h('h2#handoffTitle', titleText),
@@ -136,6 +139,7 @@ export function presenceCard() {
     h('div.tip-head', h('i.light', { class: st.light }), st.word),
     b.owner && h('div.tip-who', `Owner: ${b.owner}`),
     h('div.tip-text', st.tip),
+    p.codexWake && h('div.tip-sub', p.codexWake.status === 'failed' ? 'Codex wake-up needs attention. Open the handoff for details.' : 'Automatic Codex wake-up is enabled.'),
     say && h('div.tip-say', `${authorName(say.author || 'agent')}: ${say.text}`),
     st.key === 'busy' && p.lastAgentAt > 0 && h('div.tip-sub', `Last heard from ${ago(new Date(p.lastAgentAt).toISOString())}`),
     pinged && near && h('div.tip-ping', pinged.heard ? 'Look for the ping reply in your agent session.' : 'Ping queued for the next time an agent listens.'),
